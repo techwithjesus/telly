@@ -63,6 +63,9 @@ import java.util.Locale
 
 private const val GRID_COLUMNS = 5
 
+/** Margen lateral de la pantalla de inicio. */
+private val EDGE = 48.dp
+
 @Composable
 fun HomeScreen(vm: LauncherViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -93,7 +96,8 @@ fun HomeScreen(vm: LauncherViewModel) {
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 48.dp, vertical = 28.dp),
+                // Sin margen lateral aquí: así la fila de favoritos se desplaza hasta la orilla de la pantalla.
+                contentPadding = PaddingValues(vertical = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item { TopBar(onOpenSettings = { showSettings = true }) }
@@ -105,11 +109,12 @@ fun HomeScreen(vm: LauncherViewModel) {
                             stringResource(R.string.favorites_empty),
                             style = MaterialTheme.typography.bodyLarge,
                             color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = EDGE),
                         )
                     } else {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
-                            contentPadding = PaddingValues(vertical = 12.dp),
+                            contentPadding = PaddingValues(horizontal = EDGE, vertical = 12.dp),
                         ) {
                             itemsIndexed(state.favorites, key = { _, app -> app.packageName }) { index, app ->
                                 AppCard(
@@ -130,7 +135,7 @@ fun HomeScreen(vm: LauncherViewModel) {
                 itemsIndexed(rows) { rowIndex, row ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 6.dp),
                     ) {
                         row.forEachIndexed { columnIndex, app ->
                             val isFirst = state.favorites.isEmpty() && rowIndex == 0 && columnIndex == 0
@@ -229,7 +234,7 @@ private fun TopBar(onOpenSettings: () -> Unit) {
         SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now)).replaceFirstChar { it.uppercase() }
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = EDGE)) {
         Column {
             Text(timeText, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
             Text(dateText, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.75f))
@@ -255,7 +260,7 @@ private fun SectionTitle(text: String) {
         text,
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = Modifier.padding(start = EDGE, top = 8.dp),
     )
 }
 

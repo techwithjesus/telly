@@ -127,6 +127,18 @@ fun SettingsDialog(
         ) { onPickImage() }
 
         SectionLabel(stringResource(R.string.settings_hidden))
+        // Al mostrar una app oculta su fila desaparece. Pasamos el foco a la siguiente app oculta
+        // (o a "Usar como launcher") para que no brinque a otra parte del menú.
+        val hiddenFocus = remember(state.hiddenApps.size) { List(state.hiddenApps.size) { FocusRequester() } }
+        val launcherFocus = remember { FocusRequester() }
+        var refocusIndex by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(state.hiddenApps) {
+            val index = refocusIndex ?: return@LaunchedEffect
+            refocusIndex = null
+            withFrameNanos { }
+            val target = if (state.hiddenApps.isEmpty()) launcherFocus else hiddenFocus[minOf(index, state.hiddenApps.lastIndex)]
+            runCatching { target.requestFocus() }
+        }
         if (state.hiddenApps.isEmpty()) {
             Text(
                 stringResource(R.string.settings_hidden_empty),
@@ -135,13 +147,16 @@ fun SettingsDialog(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         } else {
-            state.hiddenApps.forEach { app ->
-                MenuItem(stringResource(R.string.action_unhide, app.label)) { onUnhide(app.packageName) }
+            state.hiddenApps.forEachIndexed { index, app ->
+                MenuItem(stringResource(R.string.action_unhide, app.label), focusRequester = hiddenFocus[index]) {
+                    refocusIndex = index
+                    onUnhide(app.packageName)
+                }
             }
         }
 
         SectionLabel(stringResource(R.string.settings_other))
-        MenuItem(stringResource(R.string.settings_default_launcher)) { onDefaultLauncher() }
+        MenuItem(stringResource(R.string.settings_default_launcher), focusRequester = launcherFocus) { onDefaultLauncher() }
         Text(
             stringResource(R.string.version, BuildConfig.VERSION_NAME),
             style = MaterialTheme.typography.bodySmall,
@@ -193,15 +208,22 @@ private fun MenuItem(
     selected: Boolean = false,
     autoFocus: Boolean = false,
     supporting: String? = null,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
-    val focus = remember { FocusRequester() }
+    val focus = focusRequester ?: remember { FocusRequester() }
     ListItem(
         selected = selected,
         onClick = onClick,
         headlineContent = { Text(text) },
         supportingContent = if (supporting != null) {
             { Text(supporting) }
+        } else {
+            null
+        },
+        // Palomita para que se vea cuál opción está activa (por ejemplo, el fondo actual).
+        trailingContent = if (selected) {
+            { Text("✓", style = MaterialTheme.typography.titleLarge) }
         } else {
             null
         },
