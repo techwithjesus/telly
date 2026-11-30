@@ -1,0 +1,303 @@
+package dev.telly.launcher.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.text.format.DateFormat
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.Button
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import dev.telly.launcher.R
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private const val GRID_COLUMNS = 5
+
+@Composable
+fun HomeScreen(vm: LauncherViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val wallpaperImage by vm.wallpaperImage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    var optionsForPkg by rememberSaveable { mutableStateOf<String?>(null) }
+    var renamingPkg by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    val firstItemFocus = remember { FocusRequester() }
+    var initialFocusDone by remember { mutableStateOf(false) }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.setCustomWallpaper(uri)
+    }
+
+    fun findApp(pkg: String?): HomeApp? =
+        pkg?.let { p -> (state.favorites + state.apps + state.hiddenApps).firstOrNull { it.packageName == p } }
+
+    fun launch(app: HomeApp) = context.startSafely(app.launchIntent, context.getString(R.string.error_launch, app.label))
+
+    Box(Modifier.fillMaxSize()) {
+        WallpaperBackground(state.wallpaperId, wallpaperImage)
+
+        if (state.loading) {
+            LoadingIndicator()
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 48.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item { TopBar(onOpenSettings = { showSettings = true }) }
+
+                item { SectionTitle(stringResource(R.string.favorites)) }
+                item {
+                    if (state.favorites.isEmpty()) {
+                        Text(
+                            stringResource(R.string.favorites_empty),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.7f),
+                        )
+                    } else {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            contentPadding = PaddingValues(vertical = 12.dp),
+                        ) {
+                            itemsIndexed(state.favorites, key = { _, app -> app.packageName }) { index, app ->
+                                AppCard(
+                                    app = app,
+                                    onClick = { launch(app) },
+                                    onLongClick = { optionsForPkg = app.packageName },
+                                    modifier = Modifier
+                                        .width(240.dp)
+                                        .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item { SectionTitle(stringResource(R.string.all_apps)) }
+                val rows = state.apps.chunked(GRID_COLUMNS)
+                itemsIndexed(rows) { rowIndex, row ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    ) {
+                        row.forEachIndexed { columnIndex, app ->
+                            val isFirst = state.favorites.isEmpty() && rowIndex == 0 && columnIndex == 0
+                            AppCard(
+                                app = app,
+                                onClick = { launch(app) },
+                                onLongClick = { optionsForPkg = app.packageName },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .then(if (isFirst) Modifier.focusRequester(firstItemFocus) else Modifier),
+                            )
+                        }
+                        repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                if (!initialFocusDone) {
+                    withFrameNanos { }
+                    runCatching { firstItemFocus.requestFocus() }
+                    initialFocusDone = true
+                }
+            }
+        }
+    }
+
+    findApp(optionsForPkg)?.let { app ->
+        AppOptionsDialog(
+            app = app,
+            onDismiss = { optionsForPkg = null },
+            onAction = { action ->
+                val pkg = app.packageName
+                // Para reordenar, el menú se queda abierto y se puede pulsar varias veces.
+                if (action != AppAction.MoveLeft && action != AppAction.MoveRight) optionsForPkg = null
+                when (action) {
+                    AppAction.Open -> launch(app)
+                    AppAction.ToggleFavorite -> vm.toggleFavorite(pkg)
+                    AppAction.MoveLeft -> vm.moveFavorite(pkg, -1)
+                    AppAction.MoveRight -> vm.moveFavorite(pkg, +1)
+                    AppAction.Rename -> renamingPkg = pkg
+                    AppAction.Hide -> vm.setHidden(pkg, true)
+                    AppAction.Info -> context.startSafely(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)),
+                    )
+                    AppAction.Uninstall -> context.startSafely(
+                        Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)),
+                    )
+                }
+            },
+        )
+    }
+
+    findApp(renamingPkg)?.let { app ->
+        RenameDialog(
+            app = app,
+            onDismiss = { renamingPkg = null },
+            onSave = { name ->
+                vm.rename(app.packageName, name)
+                renamingPkg = null
+            },
+        )
+    }
+
+    if (showSettings) {
+        SettingsDialog(
+            state = state,
+            customWallpaperPath = vm.customWallpaperFile.absolutePath,
+            onSelectWallpaper = vm::setWallpaper,
+            onPickImage = {
+                try {
+                    imagePicker.launch(arrayOf("image/*"))
+                } catch (e: ActivityNotFoundException) {
+                    Toast.makeText(context, R.string.error_no_picker, Toast.LENGTH_LONG).show()
+                }
+            },
+            onUnhide = { vm.setHidden(it, false) },
+            onDefaultLauncher = {
+                context.startSafely(
+                    Intent(Settings.ACTION_HOME_SETTINGS),
+                    context.getString(R.string.error_no_home_settings),
+                )
+            },
+            onDismiss = { showSettings = false },
+        )
+    }
+}
+
+@Composable
+private fun TopBar(onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    val now by rememberNow()
+    val timeText = remember(now) { DateFormat.getTimeFormat(context).format(Date(now)) }
+    val dateText = remember(now) {
+        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
+        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now)).replaceFirstChar { it.uppercase() }
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Text(timeText, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
+            Text(dateText, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.75f))
+        }
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = { context.startSafely(Intent(Settings.ACTION_WIFI_SETTINGS)) }) {
+                Text(stringResource(R.string.wifi))
+            }
+            Button(onClick = { context.startSafely(Intent(Settings.ACTION_SETTINGS)) }) {
+                Text(stringResource(R.string.system_settings))
+            }
+            Button(onClick = onOpenSettings) {
+                Text(stringResource(R.string.telly_settings))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+/** Se muestra mientras se cargan las apps la primera vez. */
+@Composable
+private fun LoadingIndicator() {
+    val transition = rememberInfiniteTransition(label = "loading")
+    Column(
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            repeat(3) { index ->
+                val dotAlpha by transition.animateFloat(
+                    initialValue = 0.2f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 600),
+                        repeatMode = RepeatMode.Reverse,
+                        initialStartOffset = StartOffset(index * 200),
+                    ),
+                    label = "dot$index",
+                )
+                Box(
+                    Modifier
+                        .size(14.dp)
+                        .alpha(dotAlpha)
+                        .background(Color.White, CircleShape),
+                )
+            }
+        }
+    }
+}
+
+/** Hora actual, actualizada al inicio de cada minuto. */
+@Composable
+private fun rememberNow(): State<Long> = produceState(System.currentTimeMillis()) {
+    while (true) {
+        value = System.currentTimeMillis()
+        delay(60_000 - value % 60_000)
+    }
+}

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="favorites">Favoritos</string>
+    <string name="all_apps">Aplicaciones</string>
+    <string name="favorites_empty">Mantén pulsado OK (o pulsa Menú) sobre una app para añadirla a Favoritos.</string>
+
+    <string name="wifi">Wi-Fi</string>
+    <string name="system_settings">Ajustes</string>
+    <string name="telly_settings">Telly</string>
+
+    <string name="action_open">Abrir</string>
+    <string name="action_add_favorite">Añadir a Favoritos</string>
+    <string name="action_remove_favorite">Quitar de Favoritos</string>
+    <string name="action_move_left">Mover a la izquierda</string>
+    <string name="action_move_right">Mover a la derecha</string>
+    <string name="action_rename">Renombrar</string>
+    <string name="action_hide">Ocultar</string>
+    <string name="action_app_info">Información de la app</string>
+    <string name="action_uninstall">Desinstalar</string>
+
+    <string name="rename_title">Renombrar %1$s</string>
+    <string name="rename_save">Guardar</string>
+    <string name="rename_reset">Restaurar nombre original</string>
+    <string name="cancel">Cancelar</string>
+
+    <string name="settings_title">Ajustes de Telly</string>
+    <string name="settings_wallpaper">Fondo de pantalla</string>
+    <string name="wallpaper_midnight">Medianoche</string>
+    <string name="wallpaper_ocean">Océano</string>
+    <string name="wallpaper_sunset">Atardecer</string>
+    <string name="wallpaper_forest">Bosque</string>
+    <string name="wallpaper_graphite">Grafito</string>
+    <string name="wallpaper_custom">Imagen personalizada</string>
+    <string name="wallpaper_pick">Elegir imagen…</string>
+    <string name="wallpaper_adb_hint">O cópiala con: adb push foto.jpg %1$s</string>
+    <string name="settings_hidden">Apps ocultas</string>
+    <string name="settings_hidden_empty">No hay apps ocultas.</string>
+    <string name="action_unhide">Mostrar %1$s</string>
+    <string name="settings_other">Otros</string>
+    <string name="settings_default_launcher">Usar como launcher predeterminado</string>
+    <string name="version">Versión %1$s</string>
+
+    <string name="error_launch">No se pudo abrir %1$s</string>
+    <string name="error_generic">No se pudo abrir esa pantalla</string>
+    <string name="error_no_picker">Esta TV no tiene selector de archivos. Usa el comando adb.</string>
+    <string name="error_no_home_settings">Esta TV no deja elegir el launcher. Mira el README para hacerlo con adb.</string>
+</resources>

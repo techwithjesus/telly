@@ -1,0 +1,216 @@
+package dev.telly.launcher.ui
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.tv.material3.ListItem
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
+import androidx.tv.material3.Text
+import dev.telly.launcher.BuildConfig
+import dev.telly.launcher.R
+
+enum class AppAction { Open, ToggleFavorite, MoveLeft, MoveRight, Rename, Hide, Info, Uninstall }
+
+@Composable
+fun AppOptionsDialog(app: HomeApp, onAction: (AppAction) -> Unit, onDismiss: () -> Unit) {
+    MenuDialog(title = app.label, onDismiss = onDismiss) {
+        MenuItem(stringResource(R.string.action_open), autoFocus = true) { onAction(AppAction.Open) }
+        MenuItem(
+            stringResource(if (app.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite),
+        ) { onAction(AppAction.ToggleFavorite) }
+        if (app.isFavorite) {
+            MenuItem(stringResource(R.string.action_move_left)) { onAction(AppAction.MoveLeft) }
+            MenuItem(stringResource(R.string.action_move_right)) { onAction(AppAction.MoveRight) }
+        }
+        MenuItem(stringResource(R.string.action_rename)) { onAction(AppAction.Rename) }
+        MenuItem(stringResource(R.string.action_hide)) { onAction(AppAction.Hide) }
+        MenuItem(stringResource(R.string.action_app_info)) { onAction(AppAction.Info) }
+        MenuItem(stringResource(R.string.action_uninstall)) { onAction(AppAction.Uninstall) }
+    }
+}
+
+@Composable
+fun RenameDialog(app: HomeApp, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
+    var value by remember { mutableStateOf(TextFieldValue(app.label, TextRange(app.label.length))) }
+    val fieldFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    MenuDialog(title = stringResource(R.string.rename_title, app.originalLabel), onDismiss = onDismiss) {
+        BasicTextField(
+            value = value,
+            onValueChange = { value = it },
+            singleLine = true,
+            textStyle = TextStyle(color = Color.White, fontSize = 20.sp),
+            cursorBrush = SolidColor(Color.White),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(fieldFocus)
+                .border(2.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                .padding(12.dp),
+        )
+        MenuItem(stringResource(R.string.rename_save)) { onSave(value.text) }
+        MenuItem(stringResource(R.string.rename_reset)) { onSave(null) }
+        MenuItem(stringResource(R.string.cancel)) { onDismiss() }
+    }
+
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { fieldFocus.requestFocus() }
+        keyboard?.show()
+    }
+}
+
+@Composable
+fun SettingsDialog(
+    state: UiState,
+    customWallpaperPath: String,
+    onSelectWallpaper: (String) -> Unit,
+    onPickImage: () -> Unit,
+    onUnhide: (String) -> Unit,
+    onDefaultLauncher: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    MenuDialog(title = stringResource(R.string.settings_title), onDismiss = onDismiss) {
+        SectionLabel(stringResource(R.string.settings_wallpaper))
+        Wallpapers.gradients.forEachIndexed { index, wallpaper ->
+            MenuItem(
+                text = stringResource(wallpaper.nameRes),
+                selected = state.wallpaperId == wallpaper.id,
+                autoFocus = index == 0,
+            ) { onSelectWallpaper(wallpaper.id) }
+        }
+        if (state.hasCustomWallpaper) {
+            MenuItem(
+                text = stringResource(R.string.wallpaper_custom),
+                selected = state.wallpaperId == Wallpapers.CUSTOM_ID,
+            ) { onSelectWallpaper(Wallpapers.CUSTOM_ID) }
+        }
+        MenuItem(
+            text = stringResource(R.string.wallpaper_pick),
+            supporting = stringResource(R.string.wallpaper_adb_hint, customWallpaperPath),
+        ) { onPickImage() }
+
+        SectionLabel(stringResource(R.string.settings_hidden))
+        if (state.hiddenApps.isEmpty()) {
+            Text(
+                stringResource(R.string.settings_hidden_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        } else {
+            state.hiddenApps.forEach { app ->
+                MenuItem(stringResource(R.string.action_unhide, app.label)) { onUnhide(app.packageName) }
+            }
+        }
+
+        SectionLabel(stringResource(R.string.settings_other))
+        MenuItem(stringResource(R.string.settings_default_launcher)) { onDefaultLauncher() }
+        Text(
+            stringResource(R.string.version, BuildConfig.VERSION_NAME),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.5f),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun MenuDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.width(480.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = SurfaceDefaults.colors(containerColor = Color(0xF21B1F2B), contentColor = Color.White),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .padding(20.dp)
+                    .heightIn(max = 560.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+                )
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun MenuItem(
+    text: String,
+    selected: Boolean = false,
+    autoFocus: Boolean = false,
+    supporting: String? = null,
+    onClick: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    ListItem(
+        selected = selected,
+        onClick = onClick,
+        headlineContent = { Text(text) },
+        supportingContent = if (supporting != null) {
+            { Text(supporting) }
+        } else {
+            null
+        },
+        modifier = Modifier.focusRequester(focus),
+    )
+    if (autoFocus) {
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            runCatching { focus.requestFocus() }
+        }
+    }
+}
