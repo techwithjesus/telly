@@ -2,7 +2,7 @@
 
 Launcher libre y de código abierto para **Android TV / Google TV**. Pantalla de inicio limpia, sin anuncios ni recomendaciones: solo tus apps.
 
-**Estado:** en desarrollo (v0.1.1). Funciona en mi TV, pero puede tener errores en otros modelos.
+**Estado:** en desarrollo (v0.1.1). Probado en una Hisense 43A7K con Google TV (Android 11); puede tener errores en otros modelos.
 
 ![Pantalla de inicio de Telly](docs/capturas/inicio.png)
 
