@@ -35,11 +35,11 @@ object Wallpapers {
 }
 
 @Composable
-fun WallpaperBackground(wallpaperId: String, image: ImageBitmap?, gazePack: GazePack?, gaze: GazeState) {
+fun WallpaperBackground(wallpaperId: String, image: ImageBitmap?, gazePack: GazePack?, gaze: GazeState, spin: () -> Float) {
     if (wallpaperId == Wallpapers.GAZE_ID) {
         GazeWallpaper(gaze)
     } else if (wallpaperId == Wallpapers.GAZE_PACK_ID && gazePack != null) {
-        GazePackWallpaper(gazePack, gaze)
+        GazePackWallpaper(gazePack, gaze, spin)
     } else if (wallpaperId == Wallpapers.CUSTOM_ID && image != null) {
         Image(
             bitmap = image,

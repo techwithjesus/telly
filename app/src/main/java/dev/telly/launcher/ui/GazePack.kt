@@ -58,6 +58,8 @@ class GazePack(
     val glow: Color?,
     /** Ojo que se traga la pantalla al abrir una app; nulo para abrirla sin animación. */
     val swirlEye: Int?,
+    /** El remolino se lleva solo las apps y la imagen se queda; si no, se lleva toda la pantalla. */
+    val swirlAppsOnly: Boolean,
 ) {
     companion object {
         const val CONFIG = "gaze.json"
@@ -75,6 +77,7 @@ class GazePack(
                 rain = config.optBoolean("rain"),
                 glow = config.optString("glow").takeIf { it.isNotEmpty() }?.let { Color(it.toColorInt()) },
                 swirlEye = config.optInt("swirlEye", -1).takeIf { it in 0 until eyes.length() },
+                swirlAppsOnly = config.optString("swirl") == "apps",
                 eyes = List(eyes.length()) { i ->
                     val eye = eyes.getJSONObject(i)
                     val lid = eye.getJSONArray("lid")
@@ -97,7 +100,7 @@ class GazePack(
 private const val HALF_TRAVEL = 220f
 
 @Composable
-fun GazePackWallpaper(pack: GazePack, gaze: GazeState) {
+fun GazePackWallpaper(pack: GazePack, gaze: GazeState, spin: () -> Float) {
     val lookAt = rememberGaze(gaze)
     // Dos capas: la imagen grande no se vuelve a dibujar cuando solo se mueven los ojos.
     Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
@@ -108,7 +111,7 @@ fun GazePackWallpaper(pack: GazePack, gaze: GazeState) {
         val look = lookAt()?.let { Offset((it.x - (size.width - pack.base.width * s) / 2f) / s, it.y / s) }
         onImage(pack) {
             pack.eyes.forEach {
-                drawPackEye(it, look)
+                drawPackEye(it, look, spin())
                 if (pack.glow != null) drawGlow(it, pack.glow)
             }
         }
@@ -125,12 +128,13 @@ internal inline fun DrawScope.onImage(pack: GazePack, block: DrawScope.() -> Uni
     }) { block() }
 }
 
-private fun DrawScope.drawPackEye(eye: GazeEye, look: Offset?) {
+private fun DrawScope.drawPackEye(eye: GazeEye, look: Offset?, spin: Float) {
     val at = eye.irisCenter(look)
     val r = eye.lidRect
     clipRect(r.left, r.top, r.right, r.bottom) {
         // Escala con transform para conservar la posición con decimales y que el giro sea suave.
         withTransform({
+            rotate(spin, at)
             translate(at.x - eye.irisSize.width / 2f, at.y - eye.irisSize.height / 2f)
             scale(eye.irisSize.width / eye.iris.width, eye.irisSize.height / eye.iris.height, Offset.Zero)
         }) { drawImage(eye.iris, dstSize = IntSize(eye.iris.width, eye.iris.height), filterQuality = FilterQuality.Medium) }

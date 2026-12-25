@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -83,8 +84,10 @@ private const val GRID_COLUMNS = 5
 /** Margen lateral de la pantalla de inicio. */
 private val EDGE = 48.dp
 
-/** Con el fondo «Mirada», espacio libre bajo la barra superior para que se vean los ojos. */
-private val GAZE_GAP = 130.dp
+/** Con los fondos de mirada las apps van en el tercio de abajo, de tres en tres y centradas. */
+private const val GAZE_COLUMNS = 3
+private val GAZE_EDGE = 132.dp
+private val GAZE_LIST_HEIGHT = 228.dp
 
 /** Sombra para que los textos se lean sobre cualquier imagen. */
 private val TextShadow = Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 2f), blurRadius = 10f)
@@ -131,6 +134,7 @@ fun HomeScreen(vm: LauncherViewModel) {
 
     val swirl = remember { SwirlState() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(gazePack) { if (gazePack?.swirlAppsOnly == true) swirl.prepare() }
     var swirlJob by remember { mutableStateOf<Job?>(null) }
 
     fun launch(app: HomeApp) {
@@ -157,42 +161,46 @@ fun HomeScreen(vm: LauncherViewModel) {
     }
 
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { swirl.active }) {
-        WallpaperBackground(state.wallpaperId, wallpaperImage, gazePack, gaze)
+        WallpaperBackground(state.wallpaperId, wallpaperImage, gazePack, gaze, spin = { swirl.spin })
 
         if (state.loading) {
             LoadingIndicator()
         } else {
             val showsGaze = state.wallpaperId == Wallpapers.GAZE_ID ||
                 (state.wallpaperId == Wallpapers.GAZE_PACK_ID && state.hasGazePack)
-            Column(Modifier.fillMaxSize()) {
+            val edge = if (showsGaze) GAZE_EDGE else EDGE
+            val columns = if (showsGaze) GAZE_COLUMNS else GRID_COLUMNS
+            Column(with(swirl) { Modifier.fillMaxSize().swirlSource() }) {
                 if (showsGaze) {
                     // Barra y rostro fijos: solo se desplazan las apps, para que nunca tapen los ojos.
                     Spacer(Modifier.height(28.dp))
                     TopBar(gaze, onOpenSettings = { showSettings = true })
-                    Spacer(Modifier.height(GAZE_GAP))
+                    Spacer(Modifier.weight(1f))
                 }
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxWidth().weight(1f).then(if (showsGaze) Modifier.fadeTop(listState) else Modifier),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (showsGaze) Modifier.height(GAZE_LIST_HEIGHT).fadeTop(listState) else Modifier.weight(1f)),
                     // Sin margen lateral aquí: así la fila de favoritos se desplaza hasta la orilla de la pantalla.
                     contentPadding = PaddingValues(top = if (showsGaze) 0.dp else 28.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (!showsGaze) item { TopBar(gaze, onOpenSettings = { showSettings = true }) }
 
-                    item { SectionTitle(stringResource(R.string.favorites)) }
+                    item { SectionTitle(stringResource(R.string.favorites), edge) }
                     item {
                         if (state.favorites.isEmpty()) {
                             Text(
                                 stringResource(R.string.favorites_empty),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(horizontal = EDGE),
+                                modifier = Modifier.padding(horizontal = edge),
                             )
                         } else {
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(20.dp),
-                                contentPadding = PaddingValues(horizontal = EDGE, vertical = 12.dp),
+                                contentPadding = PaddingValues(horizontal = edge, vertical = 12.dp),
                             ) {
                                 itemsIndexed(state.favorites, key = { _, app -> app.packageName }) { index, app ->
                                     AppCard(
@@ -200,7 +208,7 @@ fun HomeScreen(vm: LauncherViewModel) {
                                         onClick = { launch(app) },
                                         onLongClick = { optionsForPkg = app.packageName },
                                         modifier = Modifier
-                                            .width(240.dp)
+                                            .width(if (showsGaze) 218.dp else 240.dp)
                                             .gazeTarget(gaze)
                                             .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier),
                                     )
@@ -209,12 +217,12 @@ fun HomeScreen(vm: LauncherViewModel) {
                         }
                     }
 
-                    item { SectionTitle(stringResource(R.string.all_apps)) }
-                    val rows = state.apps.chunked(GRID_COLUMNS)
+                    item { SectionTitle(stringResource(R.string.all_apps), edge) }
+                    val rows = state.apps.chunked(columns)
                     itemsIndexed(rows) { rowIndex, row ->
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 6.dp),
                         ) {
                             row.forEachIndexed { columnIndex, app ->
                                 val isFirst = state.favorites.isEmpty() && rowIndex == 0 && columnIndex == 0
@@ -228,7 +236,7 @@ fun HomeScreen(vm: LauncherViewModel) {
                                         .then(if (isFirst) Modifier.focusRequester(firstItemFocus) else Modifier),
                                 )
                             }
-                            repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -337,12 +345,12 @@ private fun TopBar(gaze: GazeState, onOpenSettings: () -> Unit) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(text: String, edge: Dp) {
     Text(
         text,
         style = MaterialTheme.typography.titleLarge.copy(shadow = TextShadow),
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = EDGE, top = 8.dp),
+        modifier = Modifier.padding(start = edge, top = 8.dp),
     )
 }
 
