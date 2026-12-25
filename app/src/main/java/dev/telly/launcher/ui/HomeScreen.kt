@@ -205,7 +205,8 @@ fun HomeScreen(vm: LauncherViewModel) {
                                 itemsIndexed(state.favorites, key = { _, app -> app.packageName }) { index, app ->
                                     AppCard(
                                         app = app,
-                                        onClick = { launch(app) },
+                                        // Al soltar OK tras mantenerlo, la tarjeta no debe abrir la app: el menú ya está en pantalla.
+                                    onClick = { if (optionsForPkg == null) launch(app) },
                                         onLongClick = { optionsForPkg = app.packageName },
                                         modifier = Modifier
                                             .width(if (showsGaze) 218.dp else 240.dp)
@@ -231,7 +232,8 @@ fun HomeScreen(vm: LauncherViewModel) {
                                 val isFirst = state.favorites.isEmpty() && rowIndex == 0 && columnIndex == 0
                                 AppCard(
                                     app = app,
-                                    onClick = { launch(app) },
+                                    // Al soltar OK tras mantenerlo, la tarjeta no debe abrir la app: el menú ya está en pantalla.
+                                    onClick = { if (optionsForPkg == null) launch(app) },
                                     onLongClick = { optionsForPkg = app.packageName },
                                     modifier = Modifier
                                         .weight(1f)

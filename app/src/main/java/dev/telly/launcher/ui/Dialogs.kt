@@ -1,5 +1,6 @@
 package dev.telly.launcher.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,6 +28,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -178,11 +185,32 @@ fun SettingsDialog(
     }
 }
 
+/** Pausa mínima desde que se suelta OK para aceptar una pulsación nueva. */
+private const val OK_PAUSE_MS = 250L
+
 @Composable
 private fun MenuDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    // El menú se abre con OK todavía presionado: hasta que se suelte y se vuelva a pulsar, OK no cuenta.
+    // Sin esto, al soltarlo se activaba la primera opción («Abrir»).
+    // Algunos controles repiten la pulsación como si fuera nueva; por eso se mira cuándo empezó y se pide una pausa.
+    val openedAt = remember { SystemClock.uptimeMillis() }
+    var okReady by remember { mutableStateOf(false) }
+    var lastIgnored by remember { mutableLongStateOf(0L) }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.width(480.dp),
+            modifier = Modifier
+                .width(480.dp)
+                .onPreviewKeyEvent { event ->
+                    if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) {
+                        return@onPreviewKeyEvent false
+                    }
+                    val native = event.nativeKeyEvent
+                    val isNewPress = event.type == KeyEventType.KeyDown && native.repeatCount == 0 &&
+                        native.downTime >= openedAt && native.eventTime - lastIgnored > OK_PAUSE_MS
+                    if (isNewPress) okReady = true
+                    if (!okReady) lastIgnored = native.eventTime
+                    !okReady
+                },
             shape = RoundedCornerShape(16.dp),
             colors = SurfaceDefaults.colors(containerColor = Color(0xF21B1F2B), contentColor = Color.White),
         ) {
