@@ -60,7 +60,11 @@ fun AppCard(
             interactionSource = interaction,
             shape = CardDefaults.shape(CardShape),
             scale = CardDefaults.scale(focusedScale = 1.1f),
-            border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CardShape)),
+            border = CardDefaults.border(
+                // Borde tenue para que los banners oscuros no se pierdan en el fondo.
+                border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)), shape = CardShape),
+                focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CardShape),
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)

@@ -41,6 +41,7 @@ data class UiState(
     val hiddenApps: List<HomeApp> = emptyList(),
     val wallpaperId: String = Wallpapers.DEFAULT_ID,
     val hasCustomWallpaper: Boolean = false,
+    val hasGazePack: Boolean = false,
 )
 
 class LauncherViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -58,6 +59,15 @@ class LauncherViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Ruta donde se guarda (o se copia por adb) la imagen de fondo personalizada. */
     val customWallpaperFile: File
         get() = File(app.getExternalFilesDir(null) ?: app.filesDir, "wallpaper.jpg")
+
+    private val _gazePack = MutableStateFlow<GazePack?>(null)
+    val gazePack: StateFlow<GazePack?> = _gazePack.asStateFlow()
+
+    /** Carpeta con la imagen en capas del fondo de mirada personalizado. */
+    private val gazePackDir: File
+        get() = File(app.getExternalFilesDir(null) ?: app.filesDir, "gaze")
+    private val hasGazePack: Boolean
+        get() = File(gazePackDir, GazePack.CONFIG).exists()
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = refresh()
@@ -200,6 +210,7 @@ class LauncherViewModel(private val app: Application) : AndroidViewModel(app) {
             hiddenApps = all.filter { it.packageName in hidden },
             wallpaperId = prefs.wallpaper,
             hasCustomWallpaper = customWallpaperFile.exists(),
+            hasGazePack = hasGazePack,
         )
     }
 
@@ -211,7 +222,12 @@ class LauncherViewModel(private val app: Application) : AndroidViewModel(app) {
             } else {
                 null
             }
-            _state.value = _state.value.copy(hasCustomWallpaper = file.exists())
+            _gazePack.value = if (prefs.wallpaper == Wallpapers.GAZE_PACK_ID && hasGazePack) {
+                _gazePack.value ?: withContext(Dispatchers.IO) { GazePack.load(gazePackDir) }
+            } else {
+                null
+            }
+            _state.value = _state.value.copy(hasCustomWallpaper = file.exists(), hasGazePack = hasGazePack)
         }
     }
 

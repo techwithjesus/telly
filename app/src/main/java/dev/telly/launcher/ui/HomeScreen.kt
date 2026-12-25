@@ -1,5 +1,6 @@
 package dev.telly.launcher.ui
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -31,7 +32,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -39,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -46,17 +50,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.telly.launcher.R
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,16 +83,42 @@ private const val GRID_COLUMNS = 5
 /** Margen lateral de la pantalla de inicio. */
 private val EDGE = 48.dp
 
+/** Con el fondo «Mirada», espacio libre bajo la barra superior para que se vean los ojos. */
+private val GAZE_GAP = 130.dp
+
+/** Sombra para que los textos se lean sobre cualquier imagen. */
+private val TextShadow = Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 2f), blurRadius = 10f)
+
+/** Desvanece la orilla de arriba al desplazar la lista, para que nada se vea cortado. */
+private fun Modifier.fadeTop(list: LazyListState): Modifier = this
+    .graphicsLayer {
+        compositingStrategy = if (list.canScrollBackward) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }
+    .drawWithContent {
+        drawContent()
+        if (list.canScrollBackward) {
+            val fade = 22.dp.toPx()
+            drawRect(
+                Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black, endY = fade),
+                size = Size(size.width, fade),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
 @Composable
 fun HomeScreen(vm: LauncherViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val wallpaperImage by vm.wallpaperImage.collectAsStateWithLifecycle()
+    val gazePack by vm.gazePack.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var optionsForPkg by rememberSaveable { mutableStateOf<String?>(null) }
     var renamingPkg by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
 
+    val gaze = remember { GazeState() }
+    val listState = rememberLazyListState()
     val firstItemFocus = remember { FocusRequester() }
     var initialFocusDone by remember { mutableStateOf(false) }
 
@@ -86,69 +129,107 @@ fun HomeScreen(vm: LauncherViewModel) {
     fun findApp(pkg: String?): HomeApp? =
         pkg?.let { p -> (state.favorites + state.apps + state.hiddenApps).firstOrNull { it.packageName == p } }
 
-    fun launch(app: HomeApp) = context.startSafely(app.launchIntent, context.getString(R.string.error_launch, app.label))
+    val swirl = remember { SwirlState() }
+    val scope = rememberCoroutineScope()
+    var swirlJob by remember { mutableStateOf<Job?>(null) }
 
-    Box(Modifier.fillMaxSize()) {
-        WallpaperBackground(state.wallpaperId, wallpaperImage)
+    fun launch(app: HomeApp) {
+        val open = { context.startSafely(app.launchIntent, context.getString(R.string.error_launch, app.label)) }
+        val pack = gazePack
+        val eye = pack?.swirlEye?.let { pack.eyes.getOrNull(it) }
+        val activity = context as? Activity
+        if (pack == null || eye == null || activity == null || state.wallpaperId != Wallpapers.GAZE_PACK_ID) {
+            open()
+            return
+        }
+        if (swirl.active) return
+        swirlJob = scope.launch {
+            swirl.play(activity, pack, eye, gaze, open)
+            // Normalmente se limpia al ocultarse Telly; esto cubre las apps que no llegan a abrirse.
+            delay(2_500)
+            swirl.reset()
+        }
+    }
+    // Al volver, la pantalla de inicio debe verse normal.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        swirlJob?.cancel()
+        swirl.reset()
+    }
+
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { swirl.active }) {
+        WallpaperBackground(state.wallpaperId, wallpaperImage, gazePack, gaze)
 
         if (state.loading) {
             LoadingIndicator()
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                // Sin margen lateral aquí: así la fila de favoritos se desplaza hasta la orilla de la pantalla.
-                contentPadding = PaddingValues(vertical = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                item { TopBar(onOpenSettings = { showSettings = true }) }
+            val showsGaze = state.wallpaperId == Wallpapers.GAZE_ID ||
+                (state.wallpaperId == Wallpapers.GAZE_PACK_ID && state.hasGazePack)
+            Column(Modifier.fillMaxSize()) {
+                if (showsGaze) {
+                    // Barra y rostro fijos: solo se desplazan las apps, para que nunca tapen los ojos.
+                    Spacer(Modifier.height(28.dp))
+                    TopBar(gaze, onOpenSettings = { showSettings = true })
+                    Spacer(Modifier.height(GAZE_GAP))
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().weight(1f).then(if (showsGaze) Modifier.fadeTop(listState) else Modifier),
+                    // Sin margen lateral aquí: así la fila de favoritos se desplaza hasta la orilla de la pantalla.
+                    contentPadding = PaddingValues(top = if (showsGaze) 0.dp else 28.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (!showsGaze) item { TopBar(gaze, onOpenSettings = { showSettings = true }) }
 
-                item { SectionTitle(stringResource(R.string.favorites)) }
-                item {
-                    if (state.favorites.isEmpty()) {
-                        Text(
-                            stringResource(R.string.favorites_empty),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.padding(horizontal = EDGE),
-                        )
-                    } else {
-                        LazyRow(
+                    item { SectionTitle(stringResource(R.string.favorites)) }
+                    item {
+                        if (state.favorites.isEmpty()) {
+                            Text(
+                                stringResource(R.string.favorites_empty),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(horizontal = EDGE),
+                            )
+                        } else {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                contentPadding = PaddingValues(horizontal = EDGE, vertical = 12.dp),
+                            ) {
+                                itemsIndexed(state.favorites, key = { _, app -> app.packageName }) { index, app ->
+                                    AppCard(
+                                        app = app,
+                                        onClick = { launch(app) },
+                                        onLongClick = { optionsForPkg = app.packageName },
+                                        modifier = Modifier
+                                            .width(240.dp)
+                                            .gazeTarget(gaze)
+                                            .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item { SectionTitle(stringResource(R.string.all_apps)) }
+                    val rows = state.apps.chunked(GRID_COLUMNS)
+                    itemsIndexed(rows) { rowIndex, row ->
+                        Row(
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
-                            contentPadding = PaddingValues(horizontal = EDGE, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 6.dp),
                         ) {
-                            itemsIndexed(state.favorites, key = { _, app -> app.packageName }) { index, app ->
+                            row.forEachIndexed { columnIndex, app ->
+                                val isFirst = state.favorites.isEmpty() && rowIndex == 0 && columnIndex == 0
                                 AppCard(
                                     app = app,
                                     onClick = { launch(app) },
                                     onLongClick = { optionsForPkg = app.packageName },
                                     modifier = Modifier
-                                        .width(240.dp)
-                                        .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier),
+                                        .weight(1f)
+                                        .gazeTarget(gaze)
+                                        .then(if (isFirst) Modifier.focusRequester(firstItemFocus) else Modifier),
                                 )
                             }
+                            repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                         }
-                    }
-                }
-
-                item { SectionTitle(stringResource(R.string.all_apps)) }
-                val rows = state.apps.chunked(GRID_COLUMNS)
-                itemsIndexed(rows) { rowIndex, row ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 6.dp),
-                    ) {
-                        row.forEachIndexed { columnIndex, app ->
-                            val isFirst = state.favorites.isEmpty() && rowIndex == 0 && columnIndex == 0
-                            AppCard(
-                                app = app,
-                                onClick = { launch(app) },
-                                onLongClick = { optionsForPkg = app.packageName },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .then(if (isFirst) Modifier.focusRequester(firstItemFocus) else Modifier),
-                            )
-                        }
-                        repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -161,6 +242,7 @@ fun HomeScreen(vm: LauncherViewModel) {
                 }
             }
         }
+        swirl.Overlay()
     }
 
     findApp(optionsForPkg)?.let { app ->
@@ -225,7 +307,7 @@ fun HomeScreen(vm: LauncherViewModel) {
 }
 
 @Composable
-private fun TopBar(onOpenSettings: () -> Unit) {
+private fun TopBar(gaze: GazeState, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val now by rememberNow()
     val timeText = remember(now) { DateFormat.getTimeFormat(context).format(Date(now)) }
@@ -236,18 +318,18 @@ private fun TopBar(onOpenSettings: () -> Unit) {
 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = EDGE)) {
         Column {
-            Text(timeText, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
-            Text(dateText, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.75f))
+            Text(timeText, style = MaterialTheme.typography.displaySmall.copy(shadow = TextShadow), fontWeight = FontWeight.SemiBold)
+            Text(dateText, style = MaterialTheme.typography.titleMedium.copy(shadow = TextShadow), color = Color.White.copy(alpha = 0.9f))
         }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { context.startSafely(Intent(Settings.ACTION_WIFI_SETTINGS)) }) {
+            Button(onClick = { context.startSafely(Intent(Settings.ACTION_WIFI_SETTINGS)) }, modifier = Modifier.gazeTarget(gaze)) {
                 Text(stringResource(R.string.wifi))
             }
-            Button(onClick = { context.startSafely(Intent(Settings.ACTION_SETTINGS)) }) {
+            Button(onClick = { context.startSafely(Intent(Settings.ACTION_SETTINGS)) }, modifier = Modifier.gazeTarget(gaze)) {
                 Text(stringResource(R.string.system_settings))
             }
-            Button(onClick = onOpenSettings) {
+            Button(onClick = onOpenSettings, modifier = Modifier.gazeTarget(gaze)) {
                 Text(stringResource(R.string.telly_settings))
             }
         }
@@ -258,7 +340,7 @@ private fun TopBar(onOpenSettings: () -> Unit) {
 private fun SectionTitle(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.titleLarge,
+        style = MaterialTheme.typography.titleLarge.copy(shadow = TextShadow),
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = EDGE, top = 8.dp),
     )

@@ -18,6 +18,10 @@ data class GradientWallpaper(val id: String, @StringRes val nameRes: Int, val co
 object Wallpapers {
     const val DEFAULT_ID = "midnight"
     const val CUSTOM_ID = "custom"
+    /** Rostro que sigue con la mirada a la app seleccionada. */
+    const val GAZE_ID = "gaze"
+    /** Lo mismo con una imagen del usuario preparada en capas (ver [GazePack]). */
+    const val GAZE_PACK_ID = "gaze_pack"
 
     val gradients = listOf(
         GradientWallpaper("midnight", R.string.wallpaper_midnight, listOf(Color(0xFF0B1026), Color(0xFF1D2B64), Color(0xFF0B1026))),
@@ -31,8 +35,12 @@ object Wallpapers {
 }
 
 @Composable
-fun WallpaperBackground(wallpaperId: String, image: ImageBitmap?) {
-    if (wallpaperId == Wallpapers.CUSTOM_ID && image != null) {
+fun WallpaperBackground(wallpaperId: String, image: ImageBitmap?, gazePack: GazePack?, gaze: GazeState) {
+    if (wallpaperId == Wallpapers.GAZE_ID) {
+        GazeWallpaper(gaze)
+    } else if (wallpaperId == Wallpapers.GAZE_PACK_ID && gazePack != null) {
+        GazePackWallpaper(gazePack, gaze)
+    } else if (wallpaperId == Wallpapers.CUSTOM_ID && image != null) {
         Image(
             bitmap = image,
             contentDescription = null,

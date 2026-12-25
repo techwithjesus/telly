@@ -15,9 +15,16 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.1.1"
+        manifestPlaceholders["homeCategory"] = "android.intent.category.HOME"
     }
 
     buildTypes {
+        // Se instala junto a la Telly publicada (otra firma) y no se ofrece como pantalla de inicio.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["homeCategory"] = "android.intent.category.LEANBACK_LAUNCHER"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

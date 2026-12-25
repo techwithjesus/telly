@@ -115,6 +115,18 @@ fun SettingsDialog(
                 autoFocus = index == 0,
             ) { onSelectWallpaper(wallpaper.id) }
         }
+        MenuItem(
+            text = stringResource(R.string.wallpaper_gaze),
+            selected = state.wallpaperId == Wallpapers.GAZE_ID,
+            supporting = stringResource(R.string.wallpaper_gaze_hint),
+        ) { onSelectWallpaper(Wallpapers.GAZE_ID) }
+        if (state.hasGazePack) {
+            MenuItem(
+                text = stringResource(R.string.wallpaper_gaze_pack),
+                selected = state.wallpaperId == Wallpapers.GAZE_PACK_ID,
+                supporting = stringResource(R.string.wallpaper_gaze_hint),
+            ) { onSelectWallpaper(Wallpapers.GAZE_PACK_ID) }
+        }
         if (state.hasCustomWallpaper) {
             MenuItem(
                 text = stringResource(R.string.wallpaper_custom),

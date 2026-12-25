@@ -30,6 +30,9 @@
     <string name="wallpaper_sunset">Atardecer</string>
     <string name="wallpaper_forest">Bosque</string>
     <string name="wallpaper_graphite">Grafito</string>
+    <string name="wallpaper_gaze">Mirada</string>
+    <string name="wallpaper_gaze_hint">Los ojos siguen a la app seleccionada</string>
+    <string name="wallpaper_gaze_pack">Mirada (tu imagen)</string>
     <string name="wallpaper_custom">Imagen personalizada</string>
     <string name="wallpaper_pick">Elegir imagen…</string>
     <string name="wallpaper_adb_hint">O cópiala con: adb push foto.jpg %1$s</string>
