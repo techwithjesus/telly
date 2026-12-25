@@ -36,6 +36,8 @@ class GazeEye(
     val center: Offset,
     /** Recorrido del iris al mirar del todo a la derecha y del todo hacia abajo. */
     val right: Offset,
+    /** Lo mismo hacia la izquierda, como distancia (se resta); puede ser distinto si algo tapa el ojo. */
+    val left: Offset,
     val down: Float,
 ) {
     /** Centro del iris cuando el ojo mira a [look]. */
@@ -45,7 +47,7 @@ class GazeEye(
         val length = hypot(d.x, d.y)
         if (length < 1f) return center
         val g = d / (length + HALF_TRAVEL)
-        return center + right * g.x + Offset(0f, down * g.y)
+        return center + (if (g.x < 0f) left else right) * g.x + Offset(0f, down * g.y)
     }
 }
 
@@ -88,6 +90,7 @@ class GazePack(
                         lidRect = Rect(Offset(lid.at(0), lid.at(1)), Size(lid.at(2), lid.at(3))),
                         center = eye.offset("center"),
                         right = eye.offset("right"),
+                        left = eye.offset(if (eye.has("left")) "left" else "right"),
                         down = eye.getDouble("down").toFloat(),
                     )
                 },

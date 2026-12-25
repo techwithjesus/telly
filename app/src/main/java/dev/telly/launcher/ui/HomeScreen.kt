@@ -222,7 +222,10 @@ fun HomeScreen(vm: LauncherViewModel) {
                     itemsIndexed(rows) { rowIndex, row ->
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                // Más separación en los fondos de mirada: el renglón anterior sale completo de la vista.
+                                .padding(start = edge, end = edge, top = 6.dp, bottom = if (showsGaze) 20.dp else 6.dp),
                         ) {
                             row.forEachIndexed { columnIndex, app ->
                                 val isFirst = state.favorites.isEmpty() && rowIndex == 0 && columnIndex == 0
