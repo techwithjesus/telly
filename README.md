@@ -2,7 +2,7 @@
 
 Launcher libre y de código abierto para **Android TV / Google TV**. Pantalla de inicio limpia, sin anuncios ni recomendaciones: solo tus apps.
 
-**Estado:** en desarrollo (v0.1.1). Probado en una Hisense 43A7K con Google TV (Android 11); puede tener errores en otros modelos.
+**Estado:** en desarrollo (v0.2.1). Probado en una Hisense 43A7K con Google TV (Android 11); puede tener errores en otros modelos.
 
 ![Pantalla de inicio de Telly](docs/capturas/inicio.png)
 
@@ -13,6 +13,7 @@ Launcher libre y de código abierto para **Android TV / Google TV**. Pantalla de
 - **Opciones por app:** mantén pulsado OK o pulsa *Menú* para abrir, favorito, renombrar, ocultar, información, desinstalar.
 - **Apps ocultas** que se pueden volver a mostrar desde los ajustes de Telly.
 - **Fondos de pantalla** gratis: degradados incluidos o tu propia imagen.
+- **Fondos de mirada:** un rostro cuyos ojos siguen a la app seleccionada. Con tu propia imagen también puede llover, y las apps se van en un remolino hacia un ojo al abrirlas. [Cómo preparar la tuya](herramientas/mirada/README.md).
 - Reloj y fecha, accesos directos a **Wi‑Fi** y **Ajustes**.
 - Detecta al momento apps instaladas o desinstaladas.
 - Interfaz en español e inglés.
@@ -74,6 +75,10 @@ adb push foto.jpg /sdcard/Android/data/dev.telly.launcher/files/wallpaper.jpg
 
 y elige **Imagen personalizada** en los ajustes de Telly.
 
+### Fondo con ojos que siguen a las apps
+
+**Ajustes de Telly → Mirada** funciona sin preparar nada. Para usar tu propio dibujo, con lluvia y remolino, sigue la [guía](herramientas/mirada/README.md).
+
 ## Compilar
 
 Necesitas JDK 17 y el Android SDK (plataforma 35, build-tools 35.0.0).
@@ -82,6 +87,8 @@ Necesitas JDK 17 y el Android SDK (plataforma 35, build-tools 35.0.0).
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew installDebug         # instala en la TV conectada por adb
 ```
+
+La versión *debug* se instala aparte (`dev.telly.launcher.debug`), sin reemplazar la publicada.
 
 Hecho con Kotlin, Jetpack Compose y [Compose for TV](https://developer.android.com/jetpack/androidx/releases/tv).
 
